@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>流水线与控制点 · ECS Native Canary</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="../index.html">ECS Native Canary</a><a class="repo" href="https://github.com/ByteChill/ecs-native-canary-design">GitHub ↗</a></div></header>
+<main class="wrap detail">
+<a class="crumb" href="../index.html#pipeline">← 返回总览</a><div class="hero"><div class="eyebrow">RFC 001 / 03</div><h1>流水线与控制点</h1><p>一次发布如何跨过审批关口</p></div>
+<section class="sheet"><h2>五阶段流水线</h2>
+<div class="flow"><div class="step ">Source<small>GitHub</small></div><span class="arr" aria-hidden="true">→</span><div class="step ">Prepare<small>CodeBuild</small></div><span class="arr" aria-hidden="true">→</span><div class="step ">Canary<small>CodeBuild</small></div><span class="arr" aria-hidden="true">→</span><div class="step gate">人工审批<small>Approval</small></div><span class="arr" aria-hidden="true">→</span><div class="step ">Promote<small>CodeBuild</small></div></div><div class="lane"><b>共享 Runner</b><span>注册任务定义 → 启动部署 → 校验暂停点</span></div><div class="lane"><b>ECS Service</b><span>调整转发权重，执行晋级或回滚</span></div>
+</section><section class="sheet"><h2>控制面交互时序</h2>
+<ol class="sequence"><li><b>GitHub → Pipeline</b><span>上游 CI 将镜像推到 ECR，在仓库提交镜像引用和任务配置。Source 固定本次提交。</span></li><li><b>Prepare → ECS</b><span>按容器名渲染镜像并注册 Task Definition，把目标 ARN 写入执行制品。</span></li><li><b>Canary → ECS</b><span>UpdateService 启动部署。尽早记录部署 ARN，核对候选任务健康和首次暂停上下文后继续。</span></li><li><b>ECS → ALB</b><span>ECS 设置金丝雀权重。观察期结束，进入下一次切换前的暂停点。</span></li><li><b>Runner → Pipeline</b><span>导出 deployment ARN、hookId、到期时间及当前权重。Canary 作业结束，流水线等待人工审批。</span></li><li><b>批准 → Promote</b><span>读取实时状态，核对同一执行、部署和 Hook 后调用 ContinueServiceDeployment。等待全量观察结束并确认成功。</span></li><li><b>拒绝 / 超时 → 回滚</b><span>EventBridge 通知失败处理器。核对部署身份后回滚，查询旧版本流量和终态。</span></li></ol>
+</section><section class="sheet"><h2>审批交接</h2>
+<table><thead><tr><th scope="col">记录</th><th scope="col">用途</th></tr></thead><tbody>
+<tr><td>execution ID / commit</td><td>绑定审批与源版本。</td></tr>
+<tr><td>service / deployment ARN</td><td>核查环境、服务和本次部署。</td></tr>
+<tr><td>hookId / expiresAt</td><td>调用仍处于 AWAITING_ACTION 的暂停点。</td></tr>
+<tr><td>旧 / 新任务定义、候选权重</td><td>重试或恢复时与实时状态交叉验证。</td></tr>
+</tbody></table><p class="note ">审批结果只对本次执行有效。身份、权重或 Hook 状态发生变化时，停止自动推进并提示值班人员。</p>
+</section><nav class="detail-nav"><a href="../index.html#pipeline">← 返回总览</a><a href="ownership.html">职责分工 →</a></nav>
+</main>
+<footer><div class="wrap"><span>RFC 001 · 团队评审稿</span><button type="button" onclick="window.print()">打印本页</button></div></footer>
+
+</body>
+</html>

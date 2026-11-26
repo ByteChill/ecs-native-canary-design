@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>发布生命周期 · ECS Native Canary</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="../index.html">ECS Native Canary</a><a class="repo" href="https://github.com/ByteChill/ecs-native-canary-design">GitHub ↗</a></div></header>
+<main class="wrap detail">
+<a class="crumb" href="../index.html#lifecycle">← 返回总览</a><div class="hero"><div class="eyebrow">RFC 001 / 02</div><h1>发布生命周期</h1><p>从首批流量到全量切换</p></div>
+<section class="sheet"><h2>生产流量与暂停点</h2>
+<ol class="life"><li class=""><b>初始化</b><div class="ratio"><small>旧 100% ／ 新 0%</small><div class="meter" aria-hidden="true"><i style="width:100%"></i><em></em></div></div></li><li class=""><b>首次暂停</b><div class="ratio"><small>旧 100% ／ 新 0%</small><div class="meter" aria-hidden="true"><i style="width:100%"></i><em></em></div></div></li><li class=""><b>金丝雀观察</b><div class="ratio"><small>旧 90% ／ 新 10%</small><div class="meter" aria-hidden="true"><i style="width:90%"></i><em></em></div></div></li><li class="approval"><b>等待人工审批</b><div class="ratio"><small>旧 90% ／ 新 10%</small><div class="meter" aria-hidden="true"><i style="width:90%"></i><em></em></div></div></li><li class=""><b>晋级至全量</b><div class="ratio"><small>旧 0% ／ 新 100%</small><div class="meter" aria-hidden="true"><i style="width:0%"></i><em></em></div></div></li><li class=""><b>全量观察与清理</b><div class="ratio"><small>旧 0% ／ 新 100%</small><div class="meter" aria-hidden="true"><i style="width:0%"></i><em></em></div></div></li></ol><p class="note ">方案在 PRE_PRODUCTION_TRAFFIC_SHIFT 配置 PAUSE。每次切换前核对当前部署、hookId 和权重。首次放行小流量，第二次等待全量审批。</p>
+</section><section class="sheet"><h2>各阶段的放行条件</h2>
+<ol class="sequence"><li><b>初始化</b><span>ECS 启动新版本任务，旧版本继续承接请求。</span></li><li><b>首次暂停</b><span>Runner 核对新目标组健康、旧版本权重和本次 hookId，满足条件后请求继续。</span></li><li><b>金丝雀观察</b><span>ECS 设置小流量权重，观察错误率、延迟、目标健康与 CloudWatch 告警。</span></li><li><b>等待人工审批</b><span>第二次暂停挡在全量切换前。CodeBuild 交还执行资源，由 CodePipeline 等待审批。</span></li><li><b>晋级至全量</b><span>Promote 重读部署和 hook 状态，提交继续请求。ECS 将生产流量切至新版本。</span></li><li><b>全量观察与清理</b><span>观察期结束且部署成功后，ECS 清理旧任务。下次发布根据实际目标组角色识别当前版本。</span></li></ol>
+</section><section class="sheet"><h2>交互式流量演示</h2>
+<label class="sim-range">金丝雀权重 <input id="ratio" type="range" min="1" max="50" value="10"><output id="pct" for="ratio">10%</output></label>
+<div class="sim-result" aria-live="polite"><strong id="phase">初始化</strong><p id="weights">旧版本 100% ／ 新版本 0%</p><div class="meter" aria-hidden="true"><i id="old-bar" style="width:100%"></i><em></em></div><p id="status"></p></div>
+<div class="sim-actions"><button id="advance">下一阶段</button><button id="approve">批准</button><button id="reject">拒绝</button><button id="timeout">超时</button><button id="alarm">触发告警</button><button id="reset">重新演示</button></div>
+</section><section class="sheet"><h2>失败如何收口</h2>
+<ol class="sequence"><li><b>审批拒绝</b><span>流水线停止，失败处理器关联 execution、deployment 和活动 hook，再请求 ECS 回滚。</span></li><li><b>审批或 Hook 超时</b><span>审批截止时间早于 Hook 过期时间。Hook 配置 ROLLBACK 兜底，并验证部署回到稳定版本。</span></li><li><b>监控告警</b><span>配置 ECS 部署告警与回滚，跟踪最终状态。处理重复事件和与晋级并发的情况。</span></li></ol><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/pause-lifecycle-hooks.html">AWS · Pause hooks</a>
+</section><nav class="detail-nav"><a href="../index.html#lifecycle">← 返回总览</a><a href="pipeline.html">流水线与控制点 →</a></nav>
+</main>
+<footer><div class="wrap"><span>RFC 001 · 团队评审稿</span><button type="button" onclick="window.print()">打印本页</button></div></footer>
+<script src="../assets/simulator.js"></script>
+</body>
+</html>

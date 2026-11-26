@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设计总览 · ECS Native Canary</title>
+  <link rel="stylesheet" href="./assets/style.css">
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="./index.html">ECS Native Canary</a><a class="repo" href="https://github.com/ByteChill/ecs-native-canary-design">GitHub ↗</a></div></header>
+<main class="wrap ">
+<div class="hero"><div class="eyebrow">RFC 001 / DESIGN PROPOSAL</div><h1>ECS 原生金丝雀发布</h1><p>沿用共享 ALB 和现有路径规则，由 ECS 分配新旧版本流量。点选下方图块，查看对应设计。</p></div><div class="board">
+<section class="card " id="architecture"><h2><span class="number">01</span><a href="details/architecture.html">架构变更<span class="jump">查看详情 ↗</span></a></h2><div class="inner"><div class="dual"><div class="column "><h3>当前 · Rolling</h3><span class="node ">共享 ALB <small>HTTPS listener</small></span><span class="down" aria-hidden="true">↓</span><span class="node ">路径规则 <small>/service/*</small></span><span class="down" aria-hidden="true">↓</span><span class="node live">目标组 A <small>100%</small></span><span class="down" aria-hidden="true">↓</span><span class="node ">现有版本 Tasks</span></div><div class="column future"><h3>目标 · Canary</h3><span class="node ">共享 ALB <small>HTTPS listener</small></span><span class="down" aria-hidden="true">↓</span><span class="node ">路径规则 <small>/service/*</small></span><span class="down" aria-hidden="true">↓</span><div class="branches"><span class="node live">TG A <small>旧 90%</small></span><span class="node new">TG B <small>新 10%</small></span></div><span class="down" aria-hidden="true">↓</span><span class="node ">同一服务的两个版本</span></div></div><p class="caption">同一条路径规则，转发到当前和候选目标组。图中权重为示例。</p></div></section>
+<section class="card " id="lifecycle"><h2><span class="number">02</span><a href="details/lifecycle.html">发布生命周期<span class="jump">查看详情 ↗</span></a></h2><div class="inner"><ol class="life"><li class=""><b>初始化</b><div class="ratio"><small>旧 100% ／ 新 0%</small><div class="meter" aria-hidden="true"><i style="width:100%"></i><em></em></div></div></li><li class=""><b>首次暂停</b><div class="ratio"><small>旧 100% ／ 新 0%</small><div class="meter" aria-hidden="true"><i style="width:100%"></i><em></em></div></div></li><li class=""><b>金丝雀观察</b><div class="ratio"><small>旧 90% ／ 新 10%</small><div class="meter" aria-hidden="true"><i style="width:90%"></i><em></em></div></div></li><li class="approval"><b>等待人工审批</b><div class="ratio"><small>旧 90% ／ 新 10%</small><div class="meter" aria-hidden="true"><i style="width:90%"></i><em></em></div></div></li><li class=""><b>晋级至全量</b><div class="ratio"><small>旧 0% ／ 新 100%</small><div class="meter" aria-hidden="true"><i style="width:0%"></i><em></em></div></div></li><li class=""><b>全量观察与清理</b><div class="ratio"><small>旧 0% ／ 新 100%</small><div class="meter" aria-hidden="true"><i style="width:0%"></i><em></em></div></div></li></ol><p class="note fail">拒绝、超时或告警进入回滚路径。</p></div></section>
+<section class="card " id="pipeline"><h2><span class="number">03</span><a href="details/pipeline.html">流水线与控制点<span class="jump">查看详情 ↗</span></a></h2><div class="inner"><div class="flow"><div class="step ">Source<small>GitHub</small></div><span class="arr" aria-hidden="true">→</span><div class="step ">Prepare<small>CodeBuild</small></div><span class="arr" aria-hidden="true">→</span><div class="step ">Canary<small>CodeBuild</small></div><span class="arr" aria-hidden="true">→</span><div class="step gate">人工审批<small>Approval</small></div><span class="arr" aria-hidden="true">→</span><div class="step ">Promote<small>CodeBuild</small></div></div><div class="lane"><b>共享 Runner</b><span>注册任务定义 → 启动部署 → 校验暂停点</span></div><div class="lane"><b>ECS Service</b><span>调整转发权重，执行晋级或回滚</span></div></div></section>
+<section class="card " id="ownership"><h2><span class="number">04</span><a href="details/ownership.html">职责分工<span class="jump">查看详情 ↗</span></a></h2><div class="inner"><table><thead><tr><th scope="col">组件</th><th scope="col">职责</th></tr></thead><tbody>
+<tr><td>Terraform</td><td>创建备用 TG，配置路径规则初始权重、IAM 和 ECS。</td></tr>
+<tr><td>CodePipeline</td><td>串行编排、传递制品、等待审批。</td></tr>
+<tr><td>Deployment Runner</td><td>注册任务定义，核对部署和 Hook，调用 ECS API。</td></tr>
+<tr><td>ECS Service</td><td>管理任务、目标注册与运行时流量权重。</td></tr>
+<tr><td>ALB / Target Groups</td><td>匹配路径，按规则权重转发请求。</td></tr>
+</tbody></table></div></section>
+<section class="card wide" id="decisions"><h2><span class="number">05</span><a href="details/decisions.html">设计决策<span class="jump">查看详情 ↗</span></a></h2><div class="inner"><ul class="keys"><li><b>1∶1∶1∶1</b><small>仓库、流水线、服务、规则</small></li><li><b>共享 ALB</b><small>沿用 HTTPS 入口</small></li><li><b>双目标组</b><small>当前与候选版本</small></li><li><b>原生 Canary</b><small>ECS 控制运行时权重</small></li><li><b>人工晋级</b><small>全量切换前审批</small></li><li><b>最小变更</b><small>保留服务与路径</small></li></ul></div></section>
+</div>
+</main>
+<footer><div class="wrap"><span>RFC 001 · 团队评审稿</span><button type="button" onclick="window.print()">打印本页</button></div></footer>
+
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设计决策 · ECS Native Canary</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="../index.html">ECS Native Canary</a><a class="repo" href="https://github.com/ByteChill/ecs-native-canary-design">GitHub ↗</a></div></header>
+<main class="wrap detail">
+<a class="crumb" href="../index.html#decisions">← 返回总览</a><div class="hero"><div class="eyebrow">RFC 001 / 05</div><h1>设计决策</h1><p>团队评审与 PoC 验收</p></div>
+<section class="sheet"><h2>六项设计取舍</h2>
+<div class="decision"><strong>1∶1∶1∶1 · 仓库、流水线、服务、规则</strong><p>一个业务仓库绑定一条队列化流水线、一个 ECS Service 和一条生产路径规则。并发发布按服务排队。</p></div><div class="decision"><strong>共享 ALB · 沿用 HTTPS 入口</strong><p>复用现有 Listener、规则路径及优先级。其他服务继续通过各自的路径规则接收请求。</p></div><div class="decision"><strong>双目标组 · 当前与候选版本</strong><p>为每个服务新增一个备用 TG。晋级后两组可交换角色，Runner 每次从实时部署状态识别。</p></div><div class="decision"><strong>原生 Canary · ECS 控制运行时权重</strong><p>Terraform 完成首次迁移后，将发布过程中的权重交给 ECS。Runner 读取权重并调用 ECS API。</p></div><div class="decision"><strong>人工晋级 · 全量切换前审批</strong><p>小流量观察完成后保留当前比例。审批人核对镜像、指标、部署身份与到期时间后决定是否继续。</p></div><div class="decision"><strong>最小变更 · 保留服务与路径</strong><p>先在单个非生产服务迁移并完成两轮发布，再验证 Terraform 重跑、角色轮换和相邻路径隔离。</p></div>
+</section><section class="sheet"><h2>PoC 验收</h2>
+<table><thead><tr><th scope="col">场景</th><th scope="col">验收证据</th></tr></thead><tbody>
+<tr><td>首次部署</td><td>两次生产流量切换前的 hookId、实时权重、任务健康和执行制品可关联。</td></tr>
+<tr><td>审批暂停</td><td>审批期间保持金丝雀权重；批准后晋级新版本，完成最终观察。</td></tr>
+<tr><td>发布失败</td><td>分别演练拒绝、审批超时、Hook 超时和告警，记录回滚终态。</td></tr>
+<tr><td>重试与并发</td><td>注入 Runner 中断和重复事件，确认过期审批无法推进后续部署。</td></tr>
+<tr><td>连续两次发布</td><td>目标组轮换正确。重跑 Terraform 后运行时权重和其他服务路径均符合预期。</td></tr>
+</tbody></table>
+</section><nav class="detail-nav"><a href="../index.html#decisions">← 返回总览</a><a href="architecture.html">架构变更 →</a></nav>
+</main>
+<footer><div class="wrap"><span>RFC 001 · 团队评审稿</span><button type="button" onclick="window.print()">打印本页</button></div></footer>
+
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>职责分工 · ECS Native Canary</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="../index.html">ECS Native Canary</a><a class="repo" href="https://github.com/ByteChill/ecs-native-canary-design">GitHub ↗</a></div></header>
+<main class="wrap detail">
+<a class="crumb" href="../index.html#ownership">← 返回总览</a><div class="hero"><div class="eyebrow">RFC 001 / 04</div><h1>职责分工</h1><p>从资源配置到运行时控制</p></div>
+<section class="sheet"><h2>组件与负责方</h2>
+<table><thead><tr><th scope="col">组件</th><th scope="col">负责方</th><th scope="col">职责</th></tr></thead><tbody>
+<tr><td>Terraform</td><td>Platform / Infra</td><td>创建备用 TG，配置路径规则初始权重、IAM 和 ECS。</td></tr>
+<tr><td>CodePipeline</td><td>Platform</td><td>串行编排、传递制品、等待审批。</td></tr>
+<tr><td>Deployment Runner</td><td>Platform</td><td>注册任务定义，核对部署和 Hook，调用 ECS API。</td></tr>
+<tr><td>ECS Service</td><td>AWS / ECS</td><td>管理任务、目标注册与运行时流量权重。</td></tr>
+<tr><td>ALB / Target Groups</td><td>AWS / Infra</td><td>匹配路径，按规则权重转发请求。</td></tr>
+<tr><td>上游 CI</td><td>应用团队</td><td>构建、推送镜像并更新 GitHub 源。</td></tr>
+<tr><td>审批人</td><td>发布负责人</td><td>核对小流量指标、镜像和有效期，决定晋级或拒绝。</td></tr>
+<tr><td>失败处理器</td><td>Platform</td><td>按执行记录关联具体部署，触发并验证回滚。</td></tr>
+</tbody></table>
+</section><section class="sheet"><h2>同一条路径规则由谁写入</h2>
+<ol class="sequence"><li><b>迁移窗口 · Terraform</b><span>创建备用目标组，初始化 forward action 为 100 / 0。</span></li><li><b>发布期间 · ECS</b><span>通过基础设施角色修改目标组权重，管理候选任务的注册与清理。</span></li><li><b>发布期间 · Runner</b><span>读取 ALB 规则并核对状态。Runner 的角色无需 ModifyRule 权限。</span></li></ol>
+</section><nav class="detail-nav"><a href="../index.html#ownership">← 返回总览</a><a href="decisions.html">设计决策 →</a></nav>
+</main>
+<footer><div class="wrap"><span>RFC 001 · 团队评审稿</span><button type="button" onclick="window.print()">打印本页</button></div></footer>
+
+</body>
+</html>
