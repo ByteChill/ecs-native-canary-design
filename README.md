@@ -13,3 +13,9 @@
 | [设计决策](details/decisions.html) | 设计取舍与 PoC 验收 |
 
 在本地直接打开 `index.html` 即可，无需安装依赖。
+
+## 实施细节与原始材料
+
+- [业务仓库配置与多容器渲染](https://bytechill.github.io/ecs-native-canary-design/details/pipeline.html#repo-input) · [deployment.yaml](examples/deployment.yaml) · [task-definition.json](examples/task-definition.json)
+- [共享 Runner](https://bytechill.github.io/ecs-native-canary-design/details/pipeline.html#runner) · [S3 制品与输出变量](https://bytechill.github.io/ecs-native-canary-design/details/pipeline.html#artifacts)
+- [完整 RFC](docs/rfc/001-ecs-native-canary.md) · [流量权重归属决策](decisions/001-ecs-traffic-ownership.md) · [PoC 验收清单](REVIEW.md)

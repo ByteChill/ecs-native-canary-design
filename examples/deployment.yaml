@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ECSDeployment
+target:
+  region: eu-west-2
+  cluster: example-cluster
+  service: example-service
+taskDefinition:
+  file: task-definition.json
+  containers:
+    app:
+      image: 123456789012.dkr.ecr.eu-west-2.amazonaws.com/example:1.8.2
+service:
+  deploymentConfiguration:
+    strategy: CANARY
+    canaryConfiguration:
+      canaryPercent: 10
+      canaryBakeTimeInMinutes: 5
+    bakeTimeInMinutes: 10
+    alarms:
+      enable: true
+      rollback: true
+      alarmNames:
+        - example-service-5xx
+pipeline:
+  approval:
+    timeoutInMinutes: 120

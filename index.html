@@ -22,6 +22,7 @@
 </tbody></table></div></section>
 <section class="card wide" id="decisions"><h2><span class="number">05</span><a href="details/decisions.html">设计决策<span class="jump">查看详情 ↗</span></a></h2><div class="inner"><ul class="keys"><li><b>1∶1∶1∶1</b><small>仓库、流水线、服务、规则</small></li><li><b>共享 ALB</b><small>沿用 HTTPS 入口</small></li><li><b>双目标组</b><small>当前与候选版本</small></li><li><b>原生 Canary</b><small>ECS 控制运行时权重</small></li><li><b>人工晋级</b><small>全量切换前审批</small></li><li><b>最小变更</b><small>保留服务与路径</small></li></ul></div></section>
 </div>
+<nav class="topic-nav" aria-label="常用实施细节"><strong>实施细节</strong><a href="details/architecture.html#handoff">Road 与 ECR</a><a href="details/pipeline.html#repo-input">业务配置示例</a><a href="details/pipeline.html#runner">Runner</a><a href="details/pipeline.html#artifacts">审批制品</a><a href="details/lifecycle.html#recovery">失败恢复</a><a href="details/decisions.html#records">完整 RFC</a></nav>
 </main>
 <footer><div class="wrap"><span>RFC 001 · 团队评审稿</span><button type="button" onclick="window.print()">打印本页</button></div></footer>
 

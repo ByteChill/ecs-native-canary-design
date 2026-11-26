@@ -10,11 +10,28 @@
 <header><div class="wrap"><a class="brand" href="../index.html">ECS Native Canary</a><a class="repo" href="https://github.com/ByteChill/ecs-native-canary-design">GitHub ↗</a></div></header>
 <main class="wrap detail">
 <a class="crumb" href="../index.html#architecture">← 返回总览</a><div class="hero"><div class="eyebrow">RFC 001 / 01</div><h1>架构变更</h1><p>从单目标组迁移到双目标组</p></div>
+<nav class="topic-nav" aria-label="实施细节"><a href="#handoff">从 Road 到生产请求</a><a href="#terraform">首次迁移和后续 Terraform apply</a></nav>
 <section class="sheet"><h2>生产请求的两条路径</h2>
 <div class="dual"><div class="column "><h3>当前 · Rolling</h3><span class="node ">共享 ALB <small>HTTPS listener</small></span><span class="down" aria-hidden="true">↓</span><span class="node ">路径规则 <small>/service/*</small></span><span class="down" aria-hidden="true">↓</span><span class="node live">目标组 A <small>100%</small></span><span class="down" aria-hidden="true">↓</span><span class="node ">现有版本 Tasks</span></div><div class="column future"><h3>目标 · Canary</h3><span class="node ">共享 ALB <small>HTTPS listener</small></span><span class="down" aria-hidden="true">↓</span><span class="node ">路径规则 <small>/service/*</small></span><span class="down" aria-hidden="true">↓</span><div class="branches"><span class="node live">TG A <small>旧 90%</small></span><span class="node new">TG B <small>新 10%</small></span></div><span class="down" aria-hidden="true">↓</span><span class="node ">同一服务的两个版本</span></div></div><p class="caption">A、B 仅表示这次部署的目标组。90% / 10% 是转发权重，单个观测窗口中的实际请求数会波动。</p>
 </section><section class="sheet"><h2>一次性迁移</h2>
 <ol class="sequence"><li><b>盘点</b><span>记录现有规则 ARN、优先级、健康检查和容量，确认新旧任务可以同时运行。</span></li><li><b>准备备用目标组</b><span>按当前网络、端口和健康检查配置创建备用 TG。</span></li><li><b>初始化规则</b><span>将现有规则改为 weighted forward。当前 TG 权重 100，备用 TG 权重 0。</span></li><li><b>配置 ECS</b><span>设置 alternateTargetGroupArn、productionListenerRule、roleArn 和 CANARY 策略。迁移窗口先验证服务稳定。</span></li><li><b>移交流量控制</b><span>核查 Terraform plan 对服务、规则和运行时权重的影响，再开放发布流水线。</span></li></ol>
-</section><nav class="detail-nav"><a href="../index.html#architecture">← 返回总览</a><a href="lifecycle.html">发布生命周期 →</a></nav>
+</section>
+<section class="sheet supplement" id="handoff">
+<h2>从 Road 到生产请求</h2>
+<p>Road 为应用构建镜像、推送到 ECR，并把镜像 URI 写回业务仓库的 YAML。CodePipeline 以这次 Git 提交作为 Source，因此审批人可以从一次 execution 追到提交、镜像和最终注册的任务定义。</p>
+<div class="lane"><b>制品</b><span>Road → ECR 镜像 ＋ GitHub 配置提交</span></div>
+<div class="lane"><b>发布指令</b><span>GitHub → CodePipeline → CodeBuild Runner → ECS API</span></div>
+<div class="lane"><b>生产请求</b><span>客户端 → 共享 ALB → 服务路径规则 → 按权重选择 TG → 对应版本的 Task</span></div>
+</section>
+<section class="sheet supplement" id="terraform">
+<h2>首次迁移和后续 Terraform apply</h2>
+<table><thead><tr><th scope="col">时点</th><th scope="col">团队如何操作</th><th scope="col">验证什么</th></tr></thead><tbody>
+<tr><td>迁移计划</td><td>沿用当前 Task Definition；先在试点服务上配置备用 TG、规则 ARN 和基础设施角色。初次基础设施迁移暂不挂人工暂停 Hook。</td><td>计划中核对服务、Listener 和规则是否会被替换。更新本身可能触发部署，观察稳定后再开放业务发布。</td></tr>
+<tr><td>首次 apply</td><td>明确落地同一条规则的加权 forward，当前组 100、备用组 0。保留路径、优先级和其他条件。</td><td>读回规则和目标健康，记录两组 ARN。先落实初始权重，再安排 Terraform 的运行时差异处理。</td></tr>
+<tr><td>日常 apply</td><td>划清规则 action、任务定义和部署配置中由 ECS 或流水线写入的字段；按 provider 能力审查 ignore_changes 范围。</td><td>在小流量暂停时检查 plan；第二次发布交换 TG 角色后再次检查。验证不会把 90/10 或轮换后的权重写回 100/0，也不会掩盖非预期的规则变动。</td></tr>
+</tbody></table>
+</section>
+<nav class="detail-nav"><a href="../index.html#architecture">← 返回总览</a><a href="lifecycle.html">发布生命周期 →</a></nav>
 </main>
 <footer><div class="wrap"><span>RFC 001 · 团队评审稿</span><button type="button" onclick="window.print()">打印本页</button></div></footer>
 

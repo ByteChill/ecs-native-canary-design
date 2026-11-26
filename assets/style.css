@@ -121,3 +121,13 @@ code { overflow-wrap: anywhere; }
   body { background: white; } .wrap { width: 100%; } header, footer, .jump, .crumb, .detail-nav, .sim-actions { display: none; }
   .card, .sheet { break-inside: avoid; } a { color: inherit; }
 }
+
+.topic-nav { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 12px 0; margin: 14px 0; align-items: baseline; border-block: 1px solid var(--line); font-size: 14px; }
+.supplement { scroll-margin-top: 1rem; }
+.supplement table { margin: 12px 0; }
+.supplement td:first-child { width: 26%; }
+.sample { margin: 14px 0; padding: 12px 15px; border-radius: 8px; background: var(--paper); }
+.sample summary { font-weight: 650; cursor: pointer; }
+.sample pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; }
+.sample a { font-size: 14px; }
+@media print { .topic-nav { display:none; } .supplement { break-inside:auto; } }

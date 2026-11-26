@@ -10,6 +10,7 @@
 <header><div class="wrap"><a class="brand" href="../index.html">ECS Native Canary</a><a class="repo" href="https://github.com/ByteChill/ecs-native-canary-design">GitHub ↗</a></div></header>
 <main class="wrap detail">
 <a class="crumb" href="../index.html#lifecycle">← 返回总览</a><div class="hero"><div class="eyebrow">RFC 001 / 02</div><h1>发布生命周期</h1><p>从首批流量到全量切换</p></div>
+<nav class="topic-nav" aria-label="实施细节"><a href="#timing">一次 10% 发布的四个参数</a><a href="#recovery">拒绝、取消或重试时如何找回这次部署</a></nav>
 <section class="sheet"><h2>生产流量与暂停点</h2>
 <ol class="life"><li class=""><b>初始化</b><div class="ratio"><small>旧 100% ／ 新 0%</small><div class="meter" aria-hidden="true"><i style="width:100%"></i><em></em></div></div></li><li class=""><b>首次暂停</b><div class="ratio"><small>旧 100% ／ 新 0%</small><div class="meter" aria-hidden="true"><i style="width:100%"></i><em></em></div></div></li><li class=""><b>金丝雀观察</b><div class="ratio"><small>旧 90% ／ 新 10%</small><div class="meter" aria-hidden="true"><i style="width:90%"></i><em></em></div></div></li><li class="approval"><b>等待人工审批</b><div class="ratio"><small>旧 90% ／ 新 10%</small><div class="meter" aria-hidden="true"><i style="width:90%"></i><em></em></div></div></li><li class=""><b>晋级至全量</b><div class="ratio"><small>旧 0% ／ 新 100%</small><div class="meter" aria-hidden="true"><i style="width:0%"></i><em></em></div></div></li><li class=""><b>全量观察与清理</b><div class="ratio"><small>旧 0% ／ 新 100%</small><div class="meter" aria-hidden="true"><i style="width:0%"></i><em></em></div></div></li></ol><p class="note ">方案在 PRE_PRODUCTION_TRAFFIC_SHIFT 配置 PAUSE。每次切换前核对当前部署、hookId 和权重。首次放行小流量，第二次等待全量审批。</p>
 </section><section class="sheet"><h2>各阶段的放行条件</h2>
@@ -20,7 +21,26 @@
 <div class="sim-actions"><button id="advance">下一阶段</button><button id="approve">批准</button><button id="reject">拒绝</button><button id="timeout">超时</button><button id="alarm">触发告警</button><button id="reset">重新演示</button></div>
 </section><section class="sheet"><h2>失败如何收口</h2>
 <ol class="sequence"><li><b>审批拒绝</b><span>流水线停止，失败处理器关联 execution、deployment 和活动 hook，再请求 ECS 回滚。</span></li><li><b>审批或 Hook 超时</b><span>审批截止时间早于 Hook 过期时间。Hook 配置 ROLLBACK 兜底，并验证部署回到稳定版本。</span></li><li><b>监控告警</b><span>配置 ECS 部署告警与回滚，跟踪最终状态。处理重复事件和与晋级并发的情况。</span></li></ol><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/pause-lifecycle-hooks.html">AWS · Pause hooks</a>
-</section><nav class="detail-nav"><a href="../index.html#lifecycle">← 返回总览</a><a href="pipeline.html">流水线与控制点 →</a></nav>
+</section>
+<section class="sheet supplement" id="timing">
+<h2>一次 10% 发布的四个参数</h2>
+<table><thead><tr><th scope="col">示例配置</th><th scope="col">从什么时候开始计</th><th scope="col">到点发生什么</th></tr></thead><tbody>
+<tr><td><code>canaryPercent = 10</code></td><td>候选任务通过首个控制点后</td><td>ECS 将候选目标组的生产转发权重设为 10%，旧版本保留 90%。</td></tr>
+<tr><td><code>canaryBakeTimeInMinutes = 5</code></td><td>小流量切换后</td><td>完成小流量观察，准备全量切换。第二个暂停点用来等待人工决定。</td></tr>
+<tr><td><code>approval.timeoutInMinutes = 120</code></td><td>流水线进入人工审批时</td><td>示例业务期限为两小时。平台必须将它落实到实际审批 action，并留出处理缓冲，确保审批截止早于当前 Hook 的 expiresAt。</td></tr>
+<tr><td><code>bakeTimeInMinutes = 10</code></td><td>获批并完成全量流量切换后</td><td>全量观察结束且部署成功，才清理旧任务。</td></tr>
+</tbody></table><p class="caption">5、120、10 分钟是讨论用示例。审批计时和 ECS Hook 的计时独立；以实时到期时间和团队认可的观察窗口为准。</p><p><a href="https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_ActionDeclaration.html">CodePipeline 审批 action 的超时字段 ↗</a></p>
+</section>
+<section class="sheet supplement" id="recovery">
+<h2>拒绝、取消或重试时如何找回这次部署</h2>
+<table><thead><tr><th scope="col">事件</th><th scope="col">处理和退出条件</th></tr></thead><tbody>
+<tr><td>审批拒绝或 execution 取消</td><td>Promote 可能完全不会运行。EventBridge 将执行事件交给 Lambda；处理器读取该 execution 的制品及 action 记录，查询 ECS 实时状态，匹配 deployment 和当前 hookId。</td></tr>
+<tr><td>Hook 到期或监控告警</td><td>为暂停配置 ROLLBACK，部署告警也开启回滚。若 ECS 已在回滚，处理器跟踪到终态并核对旧版本权重。回滚失败或长时间未到终态，通知值班人。</td></tr>
+<tr><td>Runner 在制品导出前中断</td><td>在识别 deployment 后尽早按 execution ID 记录身份。重试先按目标任务定义、部署 ARN 和实时权重对账。若无法唯一证明属于本次执行，则停止并升级处理。</td></tr>
+<tr><td>重复事件或迟到的批准</td><td>仅当部署与 Hook 都匹配、状态为 AWAITING_ACTION 且仍有足够时间时才继续；已完成的动作读取结果。下一次部署不得复用上次的批准。</td></tr>
+</tbody></table><p class="caption">两个暂停点对应同一个 PRE_PRODUCTION_TRAFFIC_SHIFT 配置的不同调用。阶段判断需结合生产权重、目标健康、当前 Hook 与部署身份。</p>
+</section>
+<nav class="detail-nav"><a href="../index.html#lifecycle">← 返回总览</a><a href="pipeline.html">流水线与控制点 →</a></nav>
 </main>
 <footer><div class="wrap"><span>RFC 001 · 团队评审稿</span><button type="button" onclick="window.print()">打印本页</button></div></footer>
 <script src="../assets/simulator.js"></script>

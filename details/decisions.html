@@ -10,6 +10,7 @@
 <header><div class="wrap"><a class="brand" href="../index.html">ECS Native Canary</a><a class="repo" href="https://github.com/ByteChill/ecs-native-canary-design">GitHub ↗</a></div></header>
 <main class="wrap detail">
 <a class="crumb" href="../index.html#decisions">← 返回总览</a><div class="hero"><div class="eyebrow">RFC 001 / 05</div><h1>设计决策</h1><p>团队评审与 PoC 验收</p></div>
+<nav class="topic-nav" aria-label="实施细节"><a href="#scope">评审要决定什么</a><a href="#evidence">试点要留哪些证据</a><a href="#records">原始设计材料</a></nav>
 <section class="sheet"><h2>六项设计取舍</h2>
 <div class="decision"><strong>1∶1∶1∶1 · 仓库、流水线、服务、规则</strong><p>一个业务仓库绑定一条队列化流水线、一个 ECS Service 和一条生产路径规则。并发发布按服务排队。</p></div><div class="decision"><strong>共享 ALB · 沿用 HTTPS 入口</strong><p>复用现有 Listener、规则路径及优先级。其他服务继续通过各自的路径规则接收请求。</p></div><div class="decision"><strong>双目标组 · 当前与候选版本</strong><p>为每个服务新增一个备用 TG。晋级后两组可交换角色，Runner 每次从实时部署状态识别。</p></div><div class="decision"><strong>原生 Canary · ECS 控制运行时权重</strong><p>Terraform 完成首次迁移后，将发布过程中的权重交给 ECS。Runner 读取权重并调用 ECS API。</p></div><div class="decision"><strong>人工晋级 · 全量切换前审批</strong><p>小流量观察完成后保留当前比例。审批人核对镜像、指标、部署身份与到期时间后决定是否继续。</p></div><div class="decision"><strong>最小变更 · 保留服务与路径</strong><p>先在单个非生产服务迁移并完成两轮发布，再验证 Terraform 重跑、角色轮换和相邻路径隔离。</p></div>
 </section><section class="sheet"><h2>PoC 验收</h2>
@@ -20,7 +21,26 @@
 <tr><td>重试与并发</td><td>注入 Runner 中断和重复事件，确认过期审批无法推进后续部署。</td></tr>
 <tr><td>连续两次发布</td><td>目标组轮换正确。重跑 Terraform 后运行时权重和其他服务路径均符合预期。</td></tr>
 </tbody></table>
-</section><nav class="detail-nav"><a href="../index.html#decisions">← 返回总览</a><a href="architecture.html">架构变更 →</a></nav>
+</section>
+<section class="sheet supplement" id="scope">
+<h2>评审要决定什么</h2>
+<p><strong>已选方向：</strong>Road 交付镜像，GitHub 提供配置，CodePipeline 串行编排和审批，ECS Native Canary 管理生产流量。每条流水线采用 QUEUED，并限制其他部署入口，避免两个执行同时改同一服务。</p>
+<p>执行间交接使用 S3 制品，运行状态向 ECS 查询。这一版不额外引入部署数据库、Step Functions 或 CodeDeploy。</p>
+<p><strong>本次评审请求：</strong>认可设计方向，并选定一个非生产服务试点。进入生产前，需要团队确认指标阈值、审批与值班负责人、通知渠道、超时缓冲和故障升级流程。</p>
+</section>
+<section class="sheet supplement" id="evidence">
+<h2>试点要留哪些证据</h2>
+<table><thead><tr><th scope="col">演练</th><th scope="col">要带回评审的记录</th></tr></thead><tbody>
+<tr><td>成功放量</td><td>同一 execution 的源提交、镜像、任务定义 ARN、deployment ARN；两次暂停各自的 hookId、时间戳、权重、告警和任务健康。</td></tr>
+<tr><td>中断与竞争</td><td>拒绝、取消、审批超时、Hook 超时和告警各一条结果；在 UpdateService 后中断 Runner、重复投递失败事件、送达旧审批，确认对相邻执行无影响。</td></tr>
+<tr><td>平台可用性</td><td>目标 Region、SDK 与 Terraform provider 的实际版本；记录容量余量、双版本并行成本、制品保留期和两次轮换后的 Terraform plan。</td></tr>
+</tbody></table>
+</section>
+<section class="sheet supplement" id="records">
+<h2>原始设计材料</h2>
+<p><a href="https://github.com/ByteChill/ecs-native-canary-design/blob/main/docs/rfc/001-ecs-native-canary.md">完整 RFC</a> · <a href="https://github.com/ByteChill/ecs-native-canary-design/blob/main/decisions/001-ecs-traffic-ownership.md">流量权重归属决策</a> · <a href="https://github.com/ByteChill/ecs-native-canary-design/blob/main/REVIEW.md">PoC 验收清单</a></p>
+</section>
+<nav class="detail-nav"><a href="../index.html#decisions">← 返回总览</a><a href="architecture.html">架构变更 →</a></nav>
 </main>
 <footer><div class="wrap"><span>RFC 001 · 团队评审稿</span><button type="button" onclick="window.print()">打印本页</button></div></footer>
 

@@ -10,10 +10,11 @@
 <header><div class="wrap"><a class="brand" href="../index.html">ECS Native Canary</a><a class="repo" href="https://github.com/ByteChill/ecs-native-canary-design">GitHub ↗</a></div></header>
 <main class="wrap detail">
 <a class="crumb" href="../index.html#pipeline">← 返回总览</a><div class="hero"><div class="eyebrow">RFC 001 / 03</div><h1>流水线与控制点</h1><p>一次发布如何跨过审批关口</p></div>
+<nav class="topic-nav" aria-label="实施细节"><a href="#repo-input">业务仓库交给流水线什么</a><a href="#runner">三个构建阶段如何共用 Runner</a><a href="#artifacts">S3 制品与输出变量如何交接</a></nav>
 <section class="sheet"><h2>五阶段流水线</h2>
 <div class="flow"><div class="step ">Source<small>GitHub</small></div><span class="arr" aria-hidden="true">→</span><div class="step ">Prepare<small>CodeBuild</small></div><span class="arr" aria-hidden="true">→</span><div class="step ">Canary<small>CodeBuild</small></div><span class="arr" aria-hidden="true">→</span><div class="step gate">人工审批<small>Approval</small></div><span class="arr" aria-hidden="true">→</span><div class="step ">Promote<small>CodeBuild</small></div></div><div class="lane"><b>共享 Runner</b><span>注册任务定义 → 启动部署 → 校验暂停点</span></div><div class="lane"><b>ECS Service</b><span>调整转发权重，执行晋级或回滚</span></div>
 </section><section class="sheet"><h2>控制面交互时序</h2>
-<ol class="sequence"><li><b>GitHub → Pipeline</b><span>上游 CI 将镜像推到 ECR，在仓库提交镜像引用和任务配置。Source 固定本次提交。</span></li><li><b>Prepare → ECS</b><span>按容器名渲染镜像并注册 Task Definition，把目标 ARN 写入执行制品。</span></li><li><b>Canary → ECS</b><span>UpdateService 启动部署。尽早记录部署 ARN，核对候选任务健康和首次暂停上下文后继续。</span></li><li><b>ECS → ALB</b><span>ECS 设置金丝雀权重。观察期结束，进入下一次切换前的暂停点。</span></li><li><b>Runner → Pipeline</b><span>导出 deployment ARN、hookId、到期时间及当前权重。Canary 作业结束，流水线等待人工审批。</span></li><li><b>批准 → Promote</b><span>读取实时状态，核对同一执行、部署和 Hook 后调用 ContinueServiceDeployment。等待全量观察结束并确认成功。</span></li><li><b>拒绝 / 超时 → 回滚</b><span>EventBridge 通知失败处理器。核对部署身份后回滚，查询旧版本流量和终态。</span></li></ol>
+<ol class="sequence"><li><b>GitHub → Pipeline</b><span>Road 将镜像推到 ECR，在仓库提交镜像引用和任务配置。Source 固定本次提交。</span></li><li><b>Prepare → ECS</b><span>按容器名渲染镜像并注册 Task Definition，把目标 ARN 写入执行制品。</span></li><li><b>Canary → ECS</b><span>UpdateService 启动部署。尽早记录部署 ARN，核对候选任务健康和首次暂停上下文后继续。</span></li><li><b>ECS → ALB</b><span>ECS 设置金丝雀权重。观察期结束，进入下一次切换前的暂停点。</span></li><li><b>Runner → Pipeline</b><span>导出 deployment ARN、hookId、到期时间及当前权重。Canary 作业结束，流水线等待人工审批。</span></li><li><b>批准 → Promote</b><span>读取实时状态，核对同一执行、部署和 Hook 后调用 ContinueServiceDeployment。等待全量观察结束并确认成功。</span></li><li><b>拒绝 / 超时 → 回滚</b><span>EventBridge 通知失败处理器。核对部署身份后回滚，查询旧版本流量和终态。</span></li></ol>
 </section><section class="sheet"><h2>审批交接</h2>
 <table><thead><tr><th scope="col">记录</th><th scope="col">用途</th></tr></thead><tbody>
 <tr><td>execution ID / commit</td><td>绑定审批与源版本。</td></tr>
@@ -21,7 +22,83 @@
 <tr><td>hookId / expiresAt</td><td>调用仍处于 AWAITING_ACTION 的暂停点。</td></tr>
 <tr><td>旧 / 新任务定义、候选权重</td><td>重试或恢复时与实时状态交叉验证。</td></tr>
 </tbody></table><p class="note ">审批结果只对本次执行有效。身份、权重或 Hook 状态发生变化时，停止自动推进并提示值班人员。</p>
-</section><nav class="detail-nav"><a href="../index.html#pipeline">← 返回总览</a><a href="ownership.html">职责分工 →</a></nav>
+</section>
+<section class="sheet supplement" id="repo-input">
+<h2>业务仓库交给流水线什么</h2>
+<p>每个业务仓库绑定一个服务。以上游已推送的示例镜像 <code>example:1.8.2</code> 为例，Road 只需更新 YAML 中 <code>containers.app.image</code> 的完整 URI。Source 锁定同一次提交里的 YAML 和原生任务定义，Prepare 用容器名 <code>app</code> 找到要替换的 <code>image</code>。</p><details class="sample" open><summary>deployment.yaml · 发布配置与镜像</summary><pre><code>apiVersion: v1
+kind: ECSDeployment
+target:
+  region: eu-west-2
+  cluster: example-cluster
+  service: example-service
+taskDefinition:
+  file: task-definition.json
+  containers:
+    app:
+      image: 123456789012.dkr.ecr.eu-west-2.amazonaws.com/example:1.8.2
+service:
+  deploymentConfiguration:
+    strategy: CANARY
+    canaryConfiguration:
+      canaryPercent: 10
+      canaryBakeTimeInMinutes: 5
+    bakeTimeInMinutes: 10
+    alarms:
+      enable: true
+      rollback: true
+      alarmNames:
+        - example-service-5xx
+pipeline:
+  approval:
+    timeoutInMinutes: 120</code></pre><a href="../examples/deployment.yaml">打开示例文件 ↗</a></details><details class="sample" ><summary>task-definition.json · AWS 原生任务定义</summary><pre><code>{
+  &quot;family&quot;: &quot;example-service&quot;,
+  &quot;networkMode&quot;: &quot;awsvpc&quot;,
+  &quot;requiresCompatibilities&quot;: [
+    &quot;FARGATE&quot;
+  ],
+  &quot;cpu&quot;: &quot;256&quot;,
+  &quot;memory&quot;: &quot;512&quot;,
+  &quot;executionRoleArn&quot;: &quot;arn:aws:iam::123456789012:role/example-task-execution&quot;,
+  &quot;containerDefinitions&quot;: [
+    {
+      &quot;name&quot;: &quot;app&quot;,
+      &quot;image&quot;: &quot;123456789012.dkr.ecr.eu-west-2.amazonaws.com/example:placeholder&quot;,
+      &quot;essential&quot;: true,
+      &quot;portMappings&quot;: [
+        {
+          &quot;containerPort&quot;: 8080,
+          &quot;protocol&quot;: &quot;tcp&quot;
+        }
+      ]
+    }
+  ]
+}</code></pre><a href="../examples/task-definition.json">打开示例文件 ↗</a></details><p>多容器任务按 <code>containerDefinitions[].name</code> 匹配。只列出 app 时，日志 sidecar 的镜像、环境变量、端口等原始字段保留。遇到未定义或重名的容器就报错。示例用版本标签展示输入，可复现的发布优先固定镜像 digest。</p>
+</section>
+<section class="sheet supplement" id="runner">
+<h2>三个构建阶段如何共用 Runner</h2>
+<p>平台维护一个包含 Python、boto3 和 Pydantic v2 的 Runner 镜像，供不同服务共用。每条流水线绑定自己的 CodeBuild Project，Prepare、Canary、Promote 三个 action 重用这个 Project，分别传入 <code>DEPLOY_ACTION</code>。</p>
+<div class="sample"><strong>公共 buildspec 的命令片段</strong><pre><code>version: 0.2
+phases:
+  build:
+    commands:
+      - ecs-deploy "$DEPLOY_ACTION"</code></pre></div><table><thead><tr><th scope="col">CLI 命令（设计接口）</th><th scope="col">输入、动作及交付结果</th></tr></thead><tbody>
+<tr><td><code>validate</code></td><td>校验 YAML schema、绑定的 region / cluster / service、容器映射及允许覆盖的字段。</td></tr>
+<tr><td><code>prepare</code></td><td>按容器名渲染任务定义。若输入来源于 API 响应，剔除 ARN、revision 等只读属性，再调用 RegisterTaskDefinition 并记录新 ARN。</td></tr>
+<tr><td><code>canary</code></td><td>核对服务稳定，调用 UpdateService，定位本次 deployment，记录身份后观察首次与第二次暂停。</td></tr>
+<tr><td><code>promote</code></td><td>审批成功后重读 ECS 状态与 ALB 权重，确认是本次活动 Hook，继续并等待部署终态。</td></tr>
+<tr><td><code>rollback</code></td><td>失败处理器使用同一套关联和校验逻辑；仅在本次部署仍可回滚时请求回滚。</td></tr>
+<tr><td><code>status</code></td><td>按部署 ARN 查看阶段、暂停状态、运行权重和最终结果，供排障或重试前核对。</td></tr>
+</tbody></table>
+</section>
+<section class="sheet supplement" id="artifacts">
+<h2>S3 制品与输出变量如何交接</h2>
+<p>完整上下文放进 CodePipeline 的 S3 制品，按流水线和 execution ID 隔离。Output Variables 提供审批页和后续 action 需要展示或引用的少数字段。人工审批阶段不占用 CodeBuild worker。</p><table><thead><tr><th scope="col">交接点</th><th scope="col">随执行保存的内容</th><th scope="col">下一步怎样使用</th></tr></thead><tbody>
+<tr><td>Source → Prepare</td><td>源提交、deployment.yaml、task-definition.json</td><td>确认配置和任务定义来自同一版本。</td></tr>
+<tr><td>Prepare → Canary</td><td>pipeline / execution ID、源提交、region / cluster / service、目标任务定义 ARN 与镜像引用</td><td>Canary 核对固定目标，读取当前版本并启动部署。</td></tr>
+<tr><td>Canary → 审批 / Promote</td><td>旧 / 新任务定义 ARN、deployment ARN、第二个 hookId、expiresAt、金丝雀比例及观测权重</td><td>审批展示镜像、指标入口和期限；Promote 从制品取出完整身份，再向 ECS 和 ALB 验证。</td></tr>
+</tbody></table><p class="note">输出变量名可用 <code>TASK_DEFINITION_ARN</code>、<code>DEPLOYMENT_ARN</code>、<code>HOOK_ID</code>。这些是命名示例。即使变量值齐全，过期或已执行的 Hook 仍不能晋级。</p>
+</section>
+<nav class="detail-nav"><a href="../index.html#pipeline">← 返回总览</a><a href="ownership.html">职责分工 →</a></nav>
 </main>
 <footer><div class="wrap"><span>RFC 001 · 团队评审稿</span><button type="button" onclick="window.print()">打印本页</button></div></footer>
 
